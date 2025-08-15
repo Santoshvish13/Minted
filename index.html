@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Minted | Personal Finance Tracker</title>
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.11.4/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.11.4/ScrollTrigger.min.js"></script>
+    
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        /* --- Neumorphism (Soft UI) Theme --- */
+        :root {
+            --bg-color: #e0e5ec;
+            --primary-accent: #26a69a; /* Soft Teal */
+            /* FIX: Improved text contrast for accessibility */
+            --text-primary: #445161;
+            --text-secondary: #5b6673;
+            --income-color: #2e7d32;
+            --expense-color: #c62828;
+            --warning-color: #ff8f00;
+            --error-color: #d32f2f;
+            --success-color: #388e3c;
+            --font-primary: 'Nunito', sans-serif;
+            --radius: 20px;
+            --transition: all 0.3s ease-in-out;
+            --shadow-light: #ffffff;
+            --shadow-dark: #a3b1c6;
+            --neumorphic-shadow: 8px 8px 16px var(--shadow-dark), -8px -8px 16px var(--shadow-light);
+            --neumorphic-inset-shadow: inset 6px 6px 12px var(--shadow-dark), inset -6px -6px 12px var(--shadow-light);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            font-family: var(--font-primary);
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            line-height: 1.6;
+            overflow-x: hidden;
+            min-height: 100vh;
+        }
+
+        /* --- Error & Success Messages --- */
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 1rem 1.5rem;
+            border-radius: var(--radius);
+            z-index: 1000;
+            background: var(--bg-color);
+            box-shadow: var(--neumorphic-shadow);
+            border: 1px solid rgba(255,255,255,0.5);
+            max-width: 400px;
+            transform: translateX(120%);
+            opacity: 0;
+            transition: transform 0.4s ease-out, opacity 0.4s ease-out;
+        }
+
+        .notification.show {
+            transform: translateX(0);
+            opacity: 1;
+        }
+
+        .notification.error { color: var(--error-color); }
+        .notification.success { color: var(--success-color); }
+        .notification.warning { color: var(--warning-color); }
+
+        /* --- Loading States --- */
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(224, 229, 236, 0.8);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+            backdrop-filter: blur(4px);
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .loading-overlay.active {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .loader-spinner {
+            width: 50px;
+            height: 50px;
+            border: 4px solid rgba(38, 166, 154, 0.2);
+            border-radius: 50%;
+            border-top-color: var(--primary-accent);
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        /* --- Main Container --- */
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 2rem;
+            display: flex;
+            flex-direction: column;
+            opacity: 0;
+            transform: translateY(20px);
+            animation: fadeInUp 0.5s ease-out forwards;
+        }
+
+        @keyframes fadeInUp {
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* --- Neumorphic Card Styles --- */
+        .card {
+            background: var(--bg-color);
+            border-radius: var(--radius);
+            box-shadow: var(--neumorphic-shadow);
+            padding: 2rem;
+            transition: var(--transition);
+        }
+
+        .card:hover {
+            box-shadow: 10px 10px 20px var(--shadow-dark), -10px -10px 20px var(--shadow-light);
+            transform: translateY(-2px);
+        }
+
+        /* --- Header & Navigation --- */
+        .main-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 2rem;
+            padding: 1.5rem 2rem;
+        }
+
+        .app-logo {
+            font-size: 2rem;
+            font-weight: 800;
+            color: var(--primary-accent);
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            text-shadow: 1px 1px 2px var(--shadow-light);
+        }
+
+        .balance-container {
+            text-align: right;
+        }
+        .balance-container span {
+            color: var(--text-secondary);
+            font-size: 1rem;
+            font-weight: 600;
+            display: block;
+            margin-bottom: 0.2rem;
+        }
+        #balance-amount {
+            font-size: 2.8rem;
+            font-weight: 800;
+            color: var(--text-primary);
+            line-height: 1;
+        }
+
+        /* --- Setup/Welcome View --- */
+        #setup-view {
+            max-width: 800px;
+            margin: 2rem auto;
+            text-align: center;
+        }
+        #setup-view h1 {
+            font-size: 3.5rem;
+            margin-bottom: 1rem;
+            font-weight: 800;
+            color: var(--text-primary);
+        }
+
+        #setup-view p {
+            font-size: 1.2rem;
+            color: var(--text-secondary);
+            margin-bottom: 2.5rem;
+            max-width: 600px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        .setup-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 2rem;
+            margin-bottom: 2rem;
+            text-align: left;
+        }
+
+        /* --- Dashboard Layout --- */
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 2rem;
+            align-items: flex-start;
+        }
+
+        .dashboard-wide {
+            grid-column: 1 / -1;
+        }
+
+        /* --- Stats Overview --- */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1.5rem;
+        }
+
+        .stat-card {
+            padding: 1.5rem;
+            text-align: center;
+        }
+
+        .stat-card h4 {
+            font-size: 1rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            margin-bottom: 0.5rem;
+        }
+
+        .stat-card .value {
+            font-size: 2rem;
+            font-weight: 800;
+        }
+
+        /* --- Forms & Inputs --- */
+        h3 {
+            margin-bottom: 1.5rem;
+            font-weight: 700;
+            font-size: 1.25rem;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .input-group {
+            margin-bottom: 1rem;
+        }
+        
+        .input-group label {
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            display: block;
+            margin-bottom: 0.75rem;
+        }
+
+        .input-group input, .input-group select {
+            width: 100%;
+            background: var(--bg-color);
+            border: none;
+            color: var(--text-primary);
+            padding: 1rem;
+            border-radius: var(--radius);
+            font-size: 1rem;
+            font-family: var(--font-primary);
+            box-shadow: var(--neumorphic-inset-shadow);
+            transition: var(--transition);
+            appearance: none;
+            -webkit-appearance: none;
+        }
+        
+        .input-group input:focus, .input-group select:focus {
+            outline: none;
+            box-shadow: inset 3px 3px 6px var(--shadow-dark), inset -3px -3px 6px var(--shadow-light), 0 0 0 2px var(--primary-accent);
+        }
+        
+        .input-group input.error, .input-group select.error {
+             box-shadow: var(--neumorphic-inset-shadow), 0 0 0 2px var(--error-color);
+        }
+
+        .input-group .error-message {
+            color: var(--error-color);
+            font-size: 0.8rem;
+            font-weight: 600;
+            margin-top: 0.5rem;
+            display: none;
+        }
+
+        .input-group .error-message.show {
+            display: block;
+        }
+        
+        select {
+            background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%238e9aab' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M2 5l6 6 6-6'/%3e%3c/svg%3e");
+            background-repeat: no-repeat;
+            background-position: right 1rem center;
+            background-size: 1em;
+        }
+
+        .input-group select option {
+            background: #dde3ea;
+        }
+
+        /* --- Buttons --- */
+        .btn {
+            width: 100%;
+            padding: 1rem;
+            font-size: 1rem;
+            font-weight: 700;
+            border-radius: var(--radius);
+            border: none;
+            cursor: pointer;
+            transition: var(--transition);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            background: var(--bg-color);
+            box-shadow: var(--neumorphic-shadow);
+            color: var(--text-secondary);
+        }
+
+        .btn:disabled {
+            opacity: 0.7;
+            cursor: not-allowed;
+            box-shadow: none;
+        }
+        
+        .btn:active:not(:disabled) {
+            box-shadow: var(--neumorphic-inset-shadow);
+            color: var(--primary-accent);
+        }
+
+        .btn-primary {
+            color: var(--primary-accent);
+            font-weight: 800;
+        }
+        
+        .btn-secondary {
+            color: var(--text-secondary);
+        }
+
+
+        /* --- Budget Overview --- */
+        .budget-item {
+            margin-bottom: 1.5rem;
+        }
+        .budget-item:last-child {
+            margin-bottom: 0;
+        }
+        .budget-item-header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 0.75rem;
+            font-size: 1rem;
+            font-weight: 600;
+        }
+        .progress-bar {
+            width: 100%;
+            height: 12px;
+            background: var(--bg-color);
+            border-radius: 6px;
+            box-shadow: var(--neumorphic-inset-shadow);
+            overflow: hidden;
+            padding: 2px;
+        }
+        .progress-fill {
+            height: 100%;
+            background: var(--primary-accent);
+            border-radius: 4px;
+            width: 0%;
+            transition: width 1.5s cubic-bezier(0.25, 1, 0.5, 1);
+        }
+        .progress-fill.over-budget {
+            background: var(--expense-color);
+        }
+
+        /* --- Charts --- */
+        .chart-container {
+            position: relative;
+            height: 350px;
+            width: 100%;
+        }
+
+        /* --- Transaction History --- */
+        .transaction-list {
+            list-style: none;
+            max-height: 400px;
+            overflow-y: auto;
+            padding-right: 10px;
+        }
+        
+        .transaction-item {
+            display: flex;
+            align-items: center;
+            padding: 1rem;
+            margin-bottom: 1rem;
+            border-radius: var(--radius);
+            transition: var(--transition);
+        }
+        .transaction-item:hover {
+            background-color: var(--bg-color);
+            box-shadow: var(--neumorphic-shadow);
+        }
+
+        .transaction-details {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            flex: 1;
+            min-width: 0;
+        }
+
+        .transaction-icon {
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1rem;
+            flex-shrink: 0;
+            background-color: var(--bg-color);
+            box-shadow: var(--neumorphic-shadow);
+        }
+        .transaction-icon.income { color: var(--income-color); }
+        .transaction-icon.expense { color: var(--expense-color); }
+
+        .transaction-description {    
+            font-weight: 700;
+        }
+        .transaction-category {    
+            color: var(--text-secondary);    
+            font-size: 0.9rem;
+        }
+        
+        .transaction-amount {    
+            font-weight: 700;    
+            font-size: 1.1rem;
+        }
+
+        /* --- AI Insights --- */
+        .insight-card {
+            padding: 1.5rem;
+            border-radius: var(--radius);
+            margin-bottom: 1rem;
+            border: 1px solid rgba(255,255,255,0.5);
+        }
+        .insight-card:last-child {
+            margin-bottom: 0;
+        }
+        .insight-card h4 {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-bottom: 0.25rem;
+            font-size: 1rem;
+            font-weight: 700;
+            color: var(--primary-accent);
+        }
+        .insight-card.warning h4 {
+            color: var(--warning-color);
+        }
+        .insight-card p {
+            color: var(--text-secondary);
+            font-size: 0.95rem;
+        }
+
+        /* --- Empty States --- */
+        .empty-state {
+            text-align: center;
+            padding: 3rem 2rem;
+            color: var(--text-secondary);
+            border-radius: var(--radius);
+            box-shadow: var(--neumorphic-inset-shadow);
+        }
+        .empty-state i {
+            font-size: 2.5rem;
+            margin-bottom: 1rem;
+            color: var(--text-secondary);
+        }
+        .empty-state h4 {
+            margin-bottom: 0.5rem;
+            color: var(--text-primary);
+            font-size: 1.1rem;
+        }
+        
+        /* --- Responsive Design --- */
+        @media (max-width: 900px) {
+            .dashboard-grid {
+                grid-template-columns: 1fr;
+            }
+            .main-header {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 1.5rem;
+            }
+            .balance-container {
+                text-align: left;
+                width: 100%;
+            }
+        }
+        
+        @media (max-width: 600px) {
+            .container { padding: 1rem; }
+            .card { padding: 1.5rem; }
+            .main-header { padding: 1.5rem; }
+            #setup-view h1 { font-size: 2.5rem; }
+            #balance-amount { font-size: 2.2rem; }
+            .stats-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="loading-overlay" id="loading-overlay">
+        <div class="loader-spinner"></div>
+    </div>
+
+    <div class="container" id="app">
+        </div>
+    
+    <script>
+    (() => {
+        'use strict';
+
+        const APP_VERSION = '3.0.1'; // Updated version for the fix
+        const STORAGE_KEY = 'mintedFinanceState';
+        const MAX_TRANSACTIONS = 10000;
+        const MAX_BUDGET_AMOUNT = 99999999;
+
+        const CURRENCY_CONFIG = {
+            USD: { symbol: '$', name: 'US Dollar', locale: 'en-US' },
+            EUR: { symbol: '€', name: 'Euro', locale: 'de-DE' },
+            GBP: { symbol: '£', name: 'British Pound', locale: 'en-GB' },
+            JPY: { symbol: '¥', name: 'Japanese Yen', locale: 'ja-JP' },
+            INR: { symbol: '₹', name: 'Indian Rupee', locale: 'en-IN' }
+        };
+
+        const CATEGORIES = ['Food', 'Rent', 'Shopping', 'Transportation', 'Entertainment', 'Other'];
+        const INCOME_CATEGORY = 'Income';
+
+        let state = {
+            isSetupComplete: false,
+            transactions: [],
+            budget: { Food: 0, Rent: 0, Shopping: 0, Transportation: 0, Entertainment: 0, Other: 0 },
+            user: { name: '', currency: 'USD', monthlyIncome: 0 },
+            version: APP_VERSION,
+            lastSaved: null,
+            activeCharts: new Map()
+        };
+
+        const Utils = {
+            sanitize: (input) => {
+                if (typeof input === 'string') return input.trim().replace(/[<>]/g, '');
+                return input;
+            },
+            validateNumber: (value, min = 0, max = MAX_BUDGET_AMOUNT) => {
+                const num = parseFloat(value);
+                return !isNaN(num) && num >= min && num <= max;
+            },
+            validateString: (value, minLength = 1, maxLength = 100) => {
+                return typeof value === 'string' && value.trim().length >= minLength && value.trim().length <= maxLength;
+            },
+            validateDate: (dateString) => {
+                const date = new Date(dateString);
+                // FIX: Use the end of the current day for a more accurate comparison across timezones
+                const today = new Date();
+                today.setHours(23, 59, 59, 999);
+                const minDate = new Date('2000-01-01');
+                return date instanceof Date && !isNaN(date.getTime()) && date >= minDate && date <= today;
+            },
+            formatCurrency: (amount, currency = state.user.currency) => {
+                try {
+                    if (typeof amount !== 'number' || isNaN(amount)) return '—';
+                    const config = CURRENCY_CONFIG[currency] || CURRENCY_CONFIG.USD;
+                    return new Intl.NumberFormat(config.locale, {
+                        style: 'currency', currency: currency, minimumFractionDigits: 2, maximumFractionDigits: 2
+                    }).format(amount);
+                } catch (error) {
+                    console.error('Currency formatting error:', error);
+                    return `${CURRENCY_CONFIG[currency]?.symbol || '$'}${amount.toFixed(2)}`;
+                }
+            },
+            generateId: () => Date.now().toString(36) + Math.random().toString(36).substring(2),
+            getCategoryIcon: (category) => {
+                const icons = {
+                    'Income': 'fa-solid fa-arrow-trend-up', 'Food': 'fa-solid fa-utensils', 'Rent': 'fa-solid fa-house-chimney', 'Shopping': 'fa-solid fa-bag-shopping', 'Transportation': 'fa-solid fa-car', 'Entertainment': 'fa-solid fa-film', 'Other': 'fa-solid fa-ellipsis'
+                };
+                return icons[category] || icons['Other'];
+            },
+            formatDate: (date, options = {}) => {
+                try {
+                    const defaultOptions = { month: 'short', day: 'numeric' };
+                    return new Date(date).toLocaleDateString(undefined, { ...defaultOptions, ...options });
+                } catch (error) {
+                    console.error('Date formatting error:', error);
+                    return 'Invalid Date';
+                }
+            }
+        };
+
+        const ErrorHandler = {
+            show: (message, type = 'error') => {
+                const notification = document.createElement('div');
+                notification.className = `notification ${type}`;
+                notification.innerHTML = `<div style="display: flex; align-items: center; gap: 0.75rem;"><i class="fa-solid ${type === 'error' ? 'fa-triangle-exclamation' : type === 'success' ? 'fa-check-circle' : 'fa-info-circle'}"></i><span>${Utils.sanitize(message)}</span></div>`;
+                document.body.appendChild(notification);
+                setTimeout(() => notification.classList.add('show'), 100);
+                setTimeout(() => {
+                    notification.classList.remove('show');
+                    setTimeout(() => { if (notification.parentNode) notification.parentNode.removeChild(notification); }, 400);
+                }, 5000);
+            }
+        };
+
+        const LoadingManager = {
+            show: () => document.getElementById('loading-overlay')?.classList.add('active'),
+            hide: () => document.getElementById('loading-overlay')?.classList.remove('active')
+        };
+        
+        const Validator = {
+            validateSetupForm: (formData) => {
+                const errors = {};
+                if (!Utils.validateString(formData.name, 2, 50)) errors.name = 'Name must be between 2 and 50 characters.';
+                if (!Utils.validateNumber(formData.monthlyIncome, 0)) errors.monthlyincome = 'Monthly income must be a positive number.';
+                if (!CURRENCY_CONFIG[formData.currency]) errors.currency = 'Please select a valid currency.';
+                Object.keys(formData.budget).forEach(category => {
+                    if (formData.budget[category] < 0 || formData.budget[category] > MAX_BUDGET_AMOUNT) errors[`budget-${category}`] = `Budget must be a positive number.`;
+                });
+                return { isValid: Object.keys(errors).length === 0, errors };
+            },
+            validateTransaction: (transactionData) => {
+                const errors = {};
+                if (!Utils.validateString(transactionData.description, 1, 100)) errors.description = 'Description is required.';
+                if (!Utils.validateNumber(transactionData.amount, 0.01)) errors.amount = 'Amount must be greater than 0.';
+                if (![...CATEGORIES, INCOME_CATEGORY].includes(transactionData.category)) errors.category = 'Please select a valid category.';
+                if (!Utils.validateDate(transactionData.date)) errors.date = 'Please enter a valid date.';
+                return { isValid: Object.keys(errors).length === 0, errors };
+            },
+            showFieldErrors: (errors) => {
+                document.querySelectorAll('.error-message').forEach(msg => { msg.classList.remove('show'); msg.textContent = ''; });
+                document.querySelectorAll('input.error, select.error').forEach(field => field.classList.remove('error'));
+                Object.keys(errors).forEach(fieldName => {
+                    const field = document.getElementById(fieldName);
+                    if (field) {
+                        field.classList.add('error');
+                        const errorMsgContainer = field.closest('.input-group');
+                        const errorMsg = errorMsgContainer?.querySelector('.error-message');
+                        if (errorMsg) { errorMsg.textContent = errors[fieldName]; errorMsg.classList.add('show'); }
+                    }
+                });
+            }
+        };
+        
+        const StorageManager = {
+            save: () => {
+                try {
+                    state.lastSaved = new Date().toISOString();
+                    const stateToSave = JSON.parse(JSON.stringify(state));
+                    delete stateToSave.activeCharts;
+                    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(stateToSave));
+                } catch (error) { ErrorHandler.show('Failed to save data locally.'); }
+            },
+            load: () => {
+                try {
+                    const savedData = sessionStorage.getItem(STORAGE_KEY);
+                    if (savedData) {
+                        const parsed = JSON.parse(savedData);
+                        // FIX: Reset storage if app version is outdated, preventing a soft-lock
+                        if(parsed.version !== APP_VERSION) {
+                            sessionStorage.removeItem(STORAGE_KEY);
+                            ErrorHandler.show('App updated! Please set up again.', 'warning');
+                            return;
+                        }
+                        // FIX: Safely merge loaded data into the state
+                        Object.keys(state).forEach(key => {
+                           if (parsed.hasOwnProperty(key) && key !== 'activeCharts') {
+                               state[key] = parsed[key];
+                           }
+                        });
+                    }
+                } catch (error) { ErrorHandler.show('Failed to load saved data. Resetting.'); }
+            },
+            reset: () => {
+                sessionStorage.removeItem(STORAGE_KEY);
+                window.location.reload();
+            },
+            export: () => {
+                try {
+                    const dataToExport = { ...state, exportDate: new Date().toISOString() };
+                    delete dataToExport.activeCharts;
+                    const blob = new Blob([JSON.stringify(dataToExport, null, 2)], { type: 'application/json' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `minted-backup-${new Date().toISOString().split('T')[0]}.json`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                    ErrorHandler.show('Data exported successfully!', 'success');
+                } catch (error) { ErrorHandler.show('Failed to export data.'); }
+            }
+        };
+
+        const Analytics = {
+            calculateMetrics: () => {
+                let balance = 0, incomeThisMonth = 0, expensesThisMonth = 0;
+                const expensesByCategory = Object.fromEntries(CATEGORIES.map(cat => [cat, 0]));
+                const currentMonth = new Date().getMonth();
+                const currentYear = new Date().getFullYear();
+                state.transactions.forEach(t => {
+                    const transDate = new Date(t.date);
+                    const isCurrentMonth = transDate.getMonth() === currentMonth && transDate.getFullYear() === currentYear;
+                    if (t.isIncome) {
+                        balance += t.amount;
+                        if (isCurrentMonth) incomeThisMonth += t.amount;
+                    } else {
+                        balance -= t.amount;
+                        if(expensesByCategory.hasOwnProperty(t.category)) expensesByCategory[t.category] += t.amount;
+                        if (isCurrentMonth) expensesThisMonth += t.amount;
+                    }
+                });
+                return { balance, expensesByCategory, incomeThisMonth, expensesThisMonth };
+            },
+            generateInsights: () => {
+                const { expensesByCategory, incomeThisMonth, expensesThisMonth } = Analytics.calculateMetrics();
+                const insights = [];
+                Object.entries(state.budget).forEach(([category, budgetAmount]) => {
+                    const spentAmount = expensesByCategory[category] || 0;
+                    if (budgetAmount > 0 && spentAmount > budgetAmount) insights.push({ type: 'warning', category: 'Budget Alert', message: `You're over budget on ${category} by ${Utils.formatCurrency(spentAmount - budgetAmount)}.` });
+                });
+                const savingsRate = incomeThisMonth > 0 ? ((incomeThisMonth - expensesThisMonth) / incomeThisMonth) * 100 : 0;
+                if (savingsRate < 10 && incomeThisMonth > 0) insights.push({ type: 'warning', category: 'Savings Alert', message: `Your savings rate is low (${savingsRate.toFixed(1)}%). Consider reviewing expenses.` });
+                else if (savingsRate >= 20) insights.push({ type: 'info', category: 'Great Savings', message: `Excellent work! You're saving ${savingsRate.toFixed(1)}% of your income.` });
+                if (insights.length === 0 && state.transactions.length > 0) insights.push({ type: 'info', category: 'All Good!', message: 'Keep adding transactions to get more personalized insights.' });
+                return insights.slice(0, 3);
+            }
+        };
+
+        const ChartManager = {
+            destroy: (chartId) => {
+                state.activeCharts.get(chartId)?.destroy();
+                state.activeCharts.delete(chartId);
+            },
+            createExpenseChart: (expensesByCategory) => {
+                const ctx = document.getElementById('expense-chart')?.getContext('2d');
+                if (!ctx) return;
+                ChartManager.destroy('expense-chart');
+                const labels = Object.keys(expensesByCategory).filter(cat => expensesByCategory[cat] > 0);
+                const data = labels.map(cat => expensesByCategory[cat]);
+                if (data.length === 0) {
+                    ctx.canvas.parentNode.innerHTML = `<div class="empty-state"><i class="fa-solid fa-chart-pie"></i><h4>No Expense Data</h4><p>Add an expense to see a breakdown here.</p></div>`;
+                    return;
+                }
+                const chart = new Chart(ctx, {
+                    type: 'doughnut',
+                    data: {
+                        labels,
+                        datasets: [{ data, backgroundColor: ['#26a69a', '#2e7d32', '#c62828', '#ff8f00', '#6a1b9a', '#0277bd'], borderWidth: 0 }]
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: false, cutout: '70%',
+                        plugins: {
+                            legend: { position: 'bottom', labels: { color: 'var(--text-secondary)', usePointStyle: true, padding: 20, font: { family: "'Nunito', sans-serif" } } },
+                            tooltip: { callbacks: { label: c => `${c.label}: ${Utils.formatCurrency(c.raw)}` }, titleFont: { family: "'Nunito', sans-serif" }, bodyFont: { family: "'Nunito', sans-serif" } }
+                        }
+                    }
+                });
+                state.activeCharts.set('expense-chart', chart);
+            }
+        };
+
+        const TransactionManager = {
+            add: (amount, category, description, date) => {
+                const newTransaction = { id: Utils.generateId(), amount: Math.abs(parseFloat(amount)), category, description, date: new Date(date).toISOString(), isIncome: category === INCOME_CATEGORY, createdAt: new Date().toISOString() };
+                state.transactions.push(newTransaction);
+                StorageManager.save();
+            },
+            getRecent: (limit = 20) => [...state.transactions].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, limit)
+        };
+        
+        const AnimationUtils = {
+            animateProgressBars: () => {
+                if (typeof gsap === 'undefined') return;
+                document.querySelectorAll('.progress-fill').forEach(bar => {
+                    gsap.to(bar, { width: bar.getAttribute('data-width'), duration: 1.5, ease: 'power4.out', delay: 0.2 });
+                });
+            }
+        };
+
+        const Renderer = {
+            render: () => {
+                LoadingManager.show();
+                try {
+                    const appEl = document.getElementById('app');
+                    if(appEl) {
+                        appEl.innerHTML = state.isSetupComplete ? Renderer.renderDashboard() : Renderer.renderSetup();
+                        Renderer.addEventListeners();
+                    }
+                } catch (error) {
+                    ErrorHandler.show('Failed to render the application.');
+                } finally {
+                    setTimeout(() => LoadingManager.hide(), 200);
+                }
+            },
+            renderSetup: () => `
+                <div id="setup-view" class="card">
+                    <h1>Welcome to Minted</h1>
+                    <p>Let's get your financial dashboard set up in a few seconds.</p>
+                    <form id="setup-form" novalidate>
+                        <div class="setup-grid">
+                            <div class="input-group"><label for="name">What's your name?</label><input type="text" id="name" required minlength="2" maxlength="50"><div class="error-message"></div></div>
+                            <div class="input-group"><label for="monthlyincome">Monthly Income</label><input type="number" id="monthlyincome" required min="0" step="100"><div class="error-message"></div></div>
+                            <div class="input-group"><label for="currency">Your Currency</label><select id="currency" required>${Object.entries(CURRENCY_CONFIG).map(([c, conf]) => `<option value="${c}" ${c === 'USD' ? 'selected' : ''}>${conf.name} (${conf.symbol})</option>`).join('')}</select><div class="error-message"></div></div>
+                        </div>
+                        <h3>Set Monthly Budgets (Optional)</h3>
+                        <div class="setup-grid">${CATEGORIES.map(cat => `<div class="input-group"><label for="budget-${cat}">${cat}</label><input type="number" id="budget-${cat}" data-category="${cat}" class="budget-input" min="0" step="10"><div class="error-message"></div></div>`).join('')}</div>
+                        <button type="submit" class="btn btn-primary"><i class="fa-solid fa-rocket"></i> Launch Minted</button>
+                    </form>
+                </div>`,
+            renderDashboard: () => {
+                const { balance, expensesByCategory, incomeThisMonth, expensesThisMonth } = Analytics.calculateMetrics();
+                const insights = Analytics.generateInsights();
+                const recentTransactions = TransactionManager.getRecent();
+                return `
+                    <header class="main-header card">
+                        <div class="app-logo"><i class="fa-solid fa-leaf"></i> Minted</div>
+                        <div class="balance-container"><span>Current Balance, ${Utils.sanitize(state.user.name)}</span><h2 id="balance-amount">${Utils.formatCurrency(balance)}</h2></div>
+                    </header>
+                    <div class="dashboard-grid">
+                        <div class="stats-grid dashboard-wide">${['Income (Month)', 'Expenses (Month)', 'Net Savings'].map((title, i) => `<div class="stat-card card"><h4>${title}</h4><p class="value" style="color:var(${i === 0 ? '--income-color' : i === 1 ? '--expense-color' : '--text-primary'})">${Utils.formatCurrency([incomeThisMonth, expensesThisMonth, incomeThisMonth - expensesThisMonth][i])}</p></div>`).join('')}</div>
+                        <div class="card" id="add-transaction-card">
+                            <h3><i class="fa-solid fa-plus-circle"></i> Add Transaction</h3>
+                            <form id="transaction-form" novalidate>
+                                <div class="input-group"><label for="description">Description</label><input type="text" id="description" required><div class="error-message"></div></div>
+                                <div class="setup-grid" style="margin-bottom:0"><div class="input-group"><label for="amount">Amount</label><input type="number" id="amount" required min="0.01"><div class="error-message"></div></div><div class="input-group"><label for="date">Date</label><input type="date" id="date" value="${new Date().toISOString().split('T')[0]}" required><div class="error-message"></div></div></div>
+                                <div class="input-group"><label for="category">Category</label><select id="category" required><option value="" disabled selected>Select a category</option><optgroup label="Income"><option value="Income">Income</option></optgroup><optgroup label="Expenses">${CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join('')}</optgroup></select><div class="error-message"></div></div>
+                                <button type="submit" class="btn btn-primary"><i class="fa-solid fa-check"></i> Add Transaction</button>
+                            </form>
+                        </div>
+                        <div class="card" id="budget-overview">
+                            <h3><i class="fa-solid fa-bullseye"></i> Budget Overview</h3>
+                            ${Object.values(state.budget).some(v => v > 0) ? Object.entries(state.budget).filter(([,v]) => v > 0).map(([cat, budget]) => { const spent = expensesByCategory[cat] || 0; const perc = budget > 0 ? Math.min((spent / budget) * 100, 100) : 0; return `<div class="budget-item"><div class="budget-item-header"><span>${cat}</span><span>${Utils.formatCurrency(spent)} / ${Utils.formatCurrency(budget)}</span></div><div class="progress-bar"><div class="progress-fill ${spent > budget ? 'over-budget' : ''}" data-width="${perc}%"></div></div></div>`; }).join('') : `<div class="empty-state"><i class="fa-solid fa-box-open"></i><h4>No Budgets Set</h4></div>`}
+                        </div>
+                        <div class="card" id="ai-insights">
+                            <h3><i class="fa-solid fa-lightbulb"></i> AI Insights</h3>
+                            ${insights.length > 0 ? insights.map(i => `<div class="insight-card ${i.type}"><h4><i class="fa-solid ${i.type === 'warning' ? 'fa-triangle-exclamation' : 'fa-info-circle'}"></i> ${i.category}</h4><p>${i.message}</p></div>`).join('') : `<div class="empty-state"><i class="fa-solid fa-brain"></i><h4>No Insights Yet</h4></div>`}
+                        </div>
+                        <div class="card" id="expense-chart-container">
+                            <h3><i class="fa-solid fa-chart-pie"></i> Expense Distribution</h3>
+                            <div class="chart-container"><canvas id="expense-chart"></canvas></div>
+                        </div>
+                        <div class="card dashboard-wide" id="transaction-history">
+                            <h3><i class="fa-solid fa-receipt"></i> Recent Transactions</h3>
+                            ${recentTransactions.length > 0 ? `<ul class="transaction-list">${recentTransactions.map(t => `<li class="transaction-item"><div class="transaction-details"><div class="transaction-icon ${t.isIncome ? 'income' : 'expense'}"><i class="${Utils.getCategoryIcon(t.category)}"></i></div><div><div class="transaction-description">${Utils.sanitize(t.description)}</div><div class="transaction-category">${t.category} &bull; ${Utils.formatDate(t.date)}</div></div></div><div class="transaction-amount ${t.isIncome ? 'income' : 'expense'}">${t.isIncome ? '+' : '−'}${Utils.formatCurrency(t.amount)}</div></li>`).join('')}</ul>` : `<div class="empty-state"><i class="fa-solid fa-folder-plus"></i><h4>No Transactions Yet</h4></div>`}
+                        </div>
+                        <div class="card dashboard-wide">
+                            <h3><i class="fa-solid fa-cog"></i> Settings</h3>
+                            <div class="setup-grid"><button id="export-data" class="btn btn-secondary"><i class="fa-solid fa-download"></i> Export Data</button><button id="reset-app" class="btn btn-secondary" style="color:var(--error-color);"><i class="fa-solid fa-arrows-rotate"></i> Reset App</button></div>
+                        </div>
+                    </div>`;
+            },
+            addEventListeners: () => {
+                if (state.isSetupComplete) {
+                    AnimationUtils.animateProgressBars();
+                    ChartManager.createExpenseChart(Analytics.calculateMetrics().expensesByCategory);
+                    document.getElementById('transaction-form')?.addEventListener('submit', e => {
+                        e.preventDefault();
+                        const data = { description: e.target.elements.description.value, amount: e.target.elements.amount.value, date: e.target.elements.date.value, category: e.target.elements.category.value };
+                        const { isValid, errors } = Validator.validateTransaction(data);
+                        if (isValid) { TransactionManager.add(data.amount, data.category, data.description, data.date); ErrorHandler.show('Transaction added!', 'success'); Renderer.render(); }
+                        else { Validator.showFieldErrors(errors); ErrorHandler.show('Please fix the errors.', 'error'); }
+                    });
+                    document.getElementById('export-data')?.addEventListener('click', () => StorageManager.export());
+                    document.getElementById('reset-app')?.addEventListener('click', () => { if (confirm('Are you sure? This cannot be undone.')) StorageManager.reset(); });
+                } else {
+                    document.getElementById('setup-form')?.addEventListener('submit', (e) => {
+                        e.preventDefault();
+                        const formData = { name: e.target.elements.name.value, currency: e.target.elements.currency.value, monthlyIncome: parseFloat(e.target.elements.monthlyincome.value) || 0, budget: {} };
+                        e.target.querySelectorAll('.budget-input').forEach(i => { formData.budget[i.dataset.category] = parseFloat(i.value) || 0; });
+                        const { isValid, errors } = Validator.validateSetupForm(formData);
+                        if (isValid) {
+                            state.user = { name: formData.name, currency: formData.currency, monthlyIncome: formData.monthlyIncome };
+                            state.budget = formData.budget;
+                            state.isSetupComplete = true;
+                            StorageManager.save();
+                            ErrorHandler.show(`Welcome, ${Utils.sanitize(state.user.name)}!`, 'success');
+                            Renderer.render();
+                        } else { Validator.showFieldErrors(errors); ErrorHandler.show('Please fix the errors.', 'error'); }
+                    });
+                }
+            }
+        };
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const appContainer = document.getElementById('app');
+            if (appContainer) {
+                StorageManager.load();
+                Renderer.render();
+            } else {
+                console.error('App container #app not found!');
+            }
+        });
+    })();
+    </script>
+</body>
+</html>
